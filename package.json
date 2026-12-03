@@ -1,0 +1,14 @@
+{
+  "name": "nexus-browser",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "admin",
+    "backend"
+  ],
+  "scripts": {
+    "admin:dev": "npm --workspace @nexus/admin run dev",
+    "admin:build": "npm --workspace @nexus/admin run build",
+    "backend:build": "npm --workspace @nexus/backend run build"
+  }
+}

@@ -1,0 +1,21 @@
+﻿package com.nexus.browser.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nexus.browser.features.auth.AuthFlowScreen
+import com.nexus.browser.features.auth.AuthFlowViewModel
+import com.nexus.browser.features.auth.NexusStage
+
+@Composable
+fun NexusNavigation() {
+    val authViewModel: AuthFlowViewModel = viewModel()
+
+    when (authViewModel.state.stage) {
+        NexusStage.READY -> {
+            AuthFlowScreen(authViewModel)
+        }
+        else -> {
+            AuthFlowScreen(authViewModel)
+        }
+    }
+}

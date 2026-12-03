@@ -1,0 +1,49 @@
+
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+
+import { AccessTokenGuard } from '../auth/guards/access-token.guard';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+} from '../auth/decorators/current-user.decorator';
+
+import { DevicesService } from './devices.service';
+import { RegisterDeviceDto } from './dto/register-device.dto';
+
+@Controller('devices')
+@UseGuards(AccessTokenGuard)
+export class DevicesController {
+  constructor(private readonly devicesService: DevicesService) {}
+
+  @Post('register')
+  register(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: RegisterDeviceDto,
+  ) {
+    return this.devicesService.register(user.id, dto);
+  }
+
+  @Get('me')
+  getMyDevice(@CurrentUser() user: AuthenticatedUser) {
+    return this.devicesService.getMyDevice(user.id);
+  }
+
+  @Get('authorization')
+  getAuthorization(@CurrentUser() user: AuthenticatedUser) {
+    return this.devicesService.getAuthorization(user.id);
+  }
+
+  @Post('heartbeat')
+  @HttpCode(HttpStatus.OK)
+  heartbeat(@CurrentUser() user: AuthenticatedUser) {
+    return this.devicesService.heartbeat(user.id);
+  }
+}

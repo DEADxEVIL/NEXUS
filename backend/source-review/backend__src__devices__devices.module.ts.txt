@@ -1,0 +1,26 @@
+﻿import { Module } from '@nestjs/common';
+
+import { DatabaseModule } from '../database/database.module';
+import { AuthModule } from '../auth/auth.module';
+import { AdminsModule } from '../admins/admins.module';
+import { ActivationKeysModule } from '../activation-keys/activation-keys.module';
+
+import { DevicesController } from './devices.controller';
+import { AdminDevicesController } from './admin-devices.controller';
+import { DevicesService } from './devices.service';
+
+@Module({
+  imports: [
+    DatabaseModule,
+    AuthModule,
+    AdminsModule,
+    ActivationKeysModule,
+  ],
+  controllers: [
+    DevicesController,
+    AdminDevicesController,
+  ],
+  providers: [DevicesService],
+  exports: [DevicesService],
+})
+export class DevicesModule {}

@@ -1,0 +1,94 @@
+﻿package com.nexus.browser.features.browser
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.net.http.SslError
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+
+class SecureBrowserClient(
+    private val onPageStartedCallback: (String?) -> Unit,
+    private val onPageFinishedCallback: (String?) -> Unit
+) : WebViewClient() {
+
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        request: WebResourceRequest?
+    ): Boolean {
+        val uri = request?.url ?: return true
+        val scheme = uri.scheme?.lowercase() ?: return true
+
+        if (uri.userInfo != null) return true
+
+        if (scheme == "https") {
+            return uri.host.isNullOrBlank()
+        }
+
+        if (scheme == "http") {
+            if (uri.host.isNullOrBlank()) return true
+
+            // HTTPS-first: upgrade top-level HTTP navigation.
+            if (request.isForMainFrame) {
+                val secureUri = uri.buildUpon()
+                    .scheme("https")
+                    .build()
+                view?.loadUrl(secureUri.toString())
+                return true
+            }
+
+            return false
+        }
+
+        if (scheme == "mailto" || scheme == "tel") {
+            try {
+                view?.context?.startActivity(
+                    Intent(Intent.ACTION_VIEW, uri)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: ActivityNotFoundException) {
+                // No compatible external application.
+            }
+        }
+
+        // Reject file, content, javascript, intent and unknown schemes.
+        return true
+    }
+
+    override fun onPageStarted(
+        view: WebView?,
+        url: String?,
+        favicon: android.graphics.Bitmap?
+    ) {
+        onPageStartedCallback(url)
+    }
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        onPageFinishedCallback(url)
+    }
+
+    override fun onReceivedSslError(
+        view: WebView?,
+        handler: SslErrorHandler?,
+        error: SslError?
+    ) {
+        handler?.cancel()
+    }
+}
+
+class SecureBrowserChromeClient(
+    private val onProgress: (Int) -> Unit,
+    private val onTitle: (String?) -> Unit
+) : WebChromeClient() {
+
+    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+        onProgress(newProgress)
+    }
+
+    override fun onReceivedTitle(view: WebView?, title: String?) {
+        onTitle(title)
+    }
+}

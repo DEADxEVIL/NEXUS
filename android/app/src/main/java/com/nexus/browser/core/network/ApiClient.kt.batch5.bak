@@ -1,0 +1,64 @@
+﻿package com.nexus.browser.core.network
+
+import android.content.Context
+import com.nexus.browser.core.security.SecureStorage
+import com.nexus.browser.data.remote.NexusApi
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
+
+object ApiClient {
+
+    @Volatile
+    private var instance: NexusApi? = null
+
+    fun get(context: Context): NexusApi {
+        return instance ?: synchronized(this) {
+            instance ?: create(context.applicationContext).also {
+                instance = it
+            }
+        }
+    }
+
+    private fun create(context: Context): NexusApi {
+        val storage = SecureStorage(context)
+
+        val authInterceptor = Interceptor { chain ->
+            val request = chain.request().newBuilder()
+                .apply {
+                    storage.accessToken()?.let {
+                        header("Authorization", "Bearer $it")
+                    }
+                }
+                .build()
+
+            chain.proceed(request)
+        }
+
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (com.nexus.browser.BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BASIC
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+        }
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(authInterceptor)
+            .addInterceptor(logging)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+        return Retrofit.Builder()
+            .baseUrl(ApiConfig.BASE_URL)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(NexusApi::class.java)
+    }
+}
