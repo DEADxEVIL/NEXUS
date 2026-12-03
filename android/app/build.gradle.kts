@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -17,7 +17,7 @@ android {
         buildConfigField(
             "String",
             "API_BASE_URL",
-            "\"http://10.0.2.2:4000/api/v1/\""
+            "\"https://nexus-backend-3chz.onrender.com/api/v1/\""
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,10 +36,20 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"http://10.0.2.2:4000/api/v1/\""
+            )
         }
 
         release {
             isMinifyEnabled = true
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"https://nexus-backend-3chz.onrender.com/api/v1/\""
+            )
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
