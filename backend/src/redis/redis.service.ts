@@ -20,7 +20,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       host: this.config.get<string>('redis.host') ?? '127.0.0.1',
       port: this.config.get<number>('redis.port') ?? 6379,
       password: this.config.get<string>('redis.password') || undefined,
-
+
+      ...(this.config.get<boolean>('redis.tls') ? { tls: {} } : {}),
       lazyConnect: true,
       maxRetriesPerRequest: 2,
       enableOfflineQueue: false,
