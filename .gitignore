@@ -16,3 +16,4 @@ secrets/
 android/local.properties
 android/.gradle/
 android/**/build/
+package.json.empty-backup
