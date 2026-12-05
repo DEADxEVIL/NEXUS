@@ -1,4 +1,4 @@
-
+﻿
 import * as Joi from 'joi';
 
 export const environmentValidationSchema = Joi.object({
@@ -32,6 +32,9 @@ export const environmentValidationSchema = Joi.object({
 
   JWT_ACCESS_TTL: Joi.string().default('15m'),
 
+  FIREBASE_SERVICE_ACCOUNT_JSON: Joi.string().allow('').optional(),
+
   JWT_REFRESH_TTL_DAYS: Joi.number().integer().min(1).default(30)
 });
+
 

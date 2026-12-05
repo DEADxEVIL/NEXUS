@@ -1,3 +1,5 @@
+﻿import { DatabaseModule } from '../database/database.module';
+import { FirebasePushService } from './firebase-push.service';
 import { Module } from '@nestjs/common';
 
 import { AdminsModule } from '../admins/admins.module';
@@ -5,9 +7,9 @@ import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 
 @Module({
-  imports: [AdminsModule],
+  imports: [AdminsModule, DatabaseModule],
   controllers: [NotificationsController],
-  providers: [NotificationsService],
-  exports: [NotificationsService],
+  providers: [NotificationsService, FirebasePushService],
+  exports: [NotificationsService, FirebasePushService],
 })
 export class NotificationsModule {}

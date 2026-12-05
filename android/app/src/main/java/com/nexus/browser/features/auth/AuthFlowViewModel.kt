@@ -1,4 +1,4 @@
-﻿package com.nexus.browser.features.auth
+package com.nexus.browser.features.auth
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -47,6 +47,25 @@ class AuthFlowViewModel(application: Application) :
         restoreSession()
     }
 
+    private fun apiErrorMessage(
+        response: retrofit2.Response<*>,
+        fallback: String
+    ): String {
+        val raw = response.errorBody()?.string()
+        val serverMessage = try {
+            val value = org.json.JSONObject(raw ?: "").opt("message")
+            when (value) {
+                is org.json.JSONArray -> (0 until value.length())
+                    .mapNotNull { index -> value.optString(index).takeIf { it.isNotBlank() } }
+                    .joinToString("; ")
+                is String -> value
+                else -> ""
+            }
+        } catch (_: Exception) {
+            ""
+        }
+        return serverMessage.ifBlank { "$fallback (${response.code()})" }
+    }
     private fun update(
         transform: AuthFlowState.() -> AuthFlowState
     ) {
@@ -82,6 +101,14 @@ class AuthFlowViewModel(application: Application) :
                             deviceStatus = result?.status,
                             message = result?.message
                         )
+                    }
+
+                    if (result?.authorized == true) {
+                        try {
+                            deviceManager.syncFcmToken()
+                        } catch (_: Exception) {
+                            // Push registration is best-effort; auth must remain usable.
+                        }
                     }
                 } else if (response.code() == 401) {
                     val sessionExpired = storage.accessToken() == null
@@ -193,7 +220,7 @@ class AuthFlowViewModel(application: Application) :
                     update {
                         copy(
                             loading = false,
-                            error = "Login failed (${response.code()}). Check your credentials."
+                            error = apiErrorMessage(response, "Login failed")
                         )
                     }
                 }
@@ -256,7 +283,7 @@ class AuthFlowViewModel(application: Application) :
                     update {
                         copy(
                             loading = false,
-                            error = "Registration failed (${response.code()}). Check your details."
+                            error = apiErrorMessage(response, "Registration failed")
                         )
                     }
                 }
@@ -303,6 +330,14 @@ class AuthFlowViewModel(application: Application) :
                             }
                         )
                     }
+
+                    if (result.authorized) {
+                        try {
+                            deviceManager.syncFcmToken()
+                        } catch (_: Exception) {
+                            // Retry on the next authorized session restore.
+                        }
+                    }
                 } else {
                     update {
                         copy(
@@ -329,7 +364,9 @@ class AuthFlowViewModel(application: Application) :
     fun logout() {
         viewModelScope.launch {
             try {
-                api.logout()
+                storage.refreshToken()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { token -> api.logout(RefreshRequest(token)) }
             } catch (_: Exception) {
                 // Local session is cleared even when the server is unreachable.
             }

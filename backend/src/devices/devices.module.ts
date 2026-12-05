@@ -1,4 +1,5 @@
-﻿import { Module } from '@nestjs/common';
+﻿import { DeviceFcmController } from './device-fcm.controller';
+import { Module } from '@nestjs/common';
 
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
@@ -18,7 +19,7 @@ import { DeviceAccessGuard } from './guards/device-access.guard';
     AdminsModule,
     ActivationKeysModule,
   ],
-  controllers: [
+  controllers: [DeviceFcmController, 
     DevicesController,
     AdminDevicesController,
   ],

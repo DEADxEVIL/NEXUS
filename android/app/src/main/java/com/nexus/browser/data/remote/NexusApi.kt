@@ -1,4 +1,4 @@
-﻿package com.nexus.browser.data.remote
+package com.nexus.browser.data.remote
 
 import com.google.gson.annotations.SerializedName
 import retrofit2.Response
@@ -6,6 +6,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Path
 
 data class AuthRequest(
     val email: String,
@@ -60,9 +61,36 @@ data class DeviceAuthorizationResponse(
     val message: String
 )
 
+data class RegisterFcmTokenRequest(
+    val token: String,
+    val platform: String = "android"
+)
+
 data class HeartbeatResponse(
     val success: Boolean,
     val lastOnlineAt: String?
+)
+
+data class VpnServerSummary(
+    val id: String,
+    val name: String,
+    val country: String,
+    val city: String
+)
+
+data class RegisterVpnPeerRequest(
+    val publicKey: String
+)
+
+data class VpnPeerInfo(
+    val id: String,
+    val status: String,
+    val assignedAddress: String?
+)
+
+data class VpnPeerRegistrationResponse(
+    val message: String,
+    val peer: VpnPeerInfo
 )
 
 interface NexusApi {
@@ -83,7 +111,7 @@ interface NexusApi {
     ): Response<AuthResponse>
 
     @POST("auth/logout")
-    suspend fun logout(): Response<Map<String, String>>
+    suspend fun logout(@Body request: RefreshRequest): Response<Map<String, String>>
 
     @GET("auth/me")
     suspend fun me(): Response<Map<String, Any>>
@@ -111,9 +139,30 @@ interface NexusApi {
         @Header("X-Device-Token") deviceToken: String
     ): Response<HeartbeatResponse>
 
+    @POST("devices/fcm-token")
+    suspend fun registerFcmToken(
+        @Body request: RegisterFcmTokenRequest,
+        @Header("X-Device-Id") deviceId: String,
+        @Header("X-Device-Token") deviceToken: String
+    ): Response<Map<String, Any>>
+
     @POST("devices/credential/renew")
     suspend fun renewCredential(
         @Header("X-Device-Id") deviceId: String,
         @Header("X-Device-Token") deviceToken: String
     ): Response<Map<String, String>>
+
+    @GET("vpn/servers")
+    suspend fun vpnServers(
+        @Header("X-Device-Id") deviceId: String,
+        @Header("X-Device-Token") deviceToken: String
+    ): Response<List<VpnServerSummary>>
+
+    @POST("vpn/servers/{serverId}/peer")
+    suspend fun registerVpnPeer(
+        @Path("serverId") serverId: String,
+        @Body request: RegisterVpnPeerRequest,
+        @Header("X-Device-Id") deviceId: String,
+        @Header("X-Device-Token") deviceToken: String
+    ): Response<VpnPeerRegistrationResponse>
 }

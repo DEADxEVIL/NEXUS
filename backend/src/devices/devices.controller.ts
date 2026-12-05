@@ -57,9 +57,9 @@ export class DevicesController {
   @UseGuards(DeviceAccessGuard)
   heartbeat(
     @CurrentUser() user: AuthenticatedUser,
-    @CurrentDevice() _device: AuthenticatedDevice,
+    @CurrentDevice() device: AuthenticatedDevice,
   ) {
-    return this.devicesService.heartbeat(user.id);
+    return this.devicesService.heartbeat(user.id, device.id);
   }
 
   /**

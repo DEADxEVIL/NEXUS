@@ -1,4 +1,4 @@
-﻿import {
+import {
   Body,
   Controller,
   Get,
@@ -109,7 +109,7 @@ export class AdminDevicesController {
   }
 
   @Post(':id/reauthorize')
-  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.DEVICE_ADMIN)
+  @AdminRoles(AdminRole.SUPER_ADMIN)
   reauthorize(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentAdmin() admin: AuthenticatedAdmin,

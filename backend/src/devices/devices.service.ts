@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -213,22 +213,17 @@ export class DevicesService {
     };
   }
 
-  async heartbeat(userId: string) {
-    const device = await this.prisma.device.findFirst({
-      where: { userId, status: DeviceStatus.ACTIVE },
-      select: { id: true },
-    });
-
-    if (!device) {
-      throw new ForbiddenException('No active authorized device found');
-    }
-
+  async heartbeat(userId: string, deviceId: string) {
     const now = new Date();
 
-    await this.prisma.device.update({
-      where: { id: device.id },
+    const result = await this.prisma.device.updateMany({
+      where: { id: deviceId, userId, status: DeviceStatus.ACTIVE },
       data: { lastOnlineAt: now, lastActivityAt: now },
     });
+
+    if (result.count !== 1) {
+      throw new ForbiddenException('No active authorized device found');
+    }
 
     return { success: true, lastOnlineAt: now };
   }
@@ -536,7 +531,8 @@ export class DevicesService {
       });
 
       await this.revokeDeviceSessions(tx, id);
-      await this.revokeDeviceCredential(tx, id);
+      // Preserve the credential during temporary bans.
+      // DeviceAccessGuard blocks access while status is TEMP_BANNED.
 
       await this.recordAdminDeviceAction(
         tx, id, adminId, 'DEVICE_TEMPORARILY_BANNED',
@@ -641,20 +637,7 @@ export class DevicesService {
         throw new ConflictException('Device is already authorized');
       }
 
-      if (device.status === DeviceStatus.TEMP_BANNED) {
-        const activeBan = await tx.deviceBan.findFirst({
-          where: {
-            deviceId: id,
-            isPermanent: false,
-            revokedAt: null,
-            expiresAt: { gt: new Date() },
-          },
-        });
 
-        if (activeBan) {
-          throw new ForbiddenException('The temporary ban has not expired');
-        }
-      }
 
       await tx.device.update({
         where: { id },

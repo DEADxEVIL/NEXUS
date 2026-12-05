@@ -11,21 +11,43 @@ import {
 import {
   Activity, BarChart3, CheckCircle2, ChevronRight,
   Cpu, LayoutDashboard, LogOut, Menu, MonitorSmartphone,
-  Network, RefreshCw, Shield, ShieldCheck,
+  RefreshCw, Shield, ShieldCheck,
   Users, X, FileText, KeyRound, Bell, Copy
 } from "lucide-react";
 import { api, getToken } from "./services/api";
 import { getAdminProfile, login, logout } from "./services/auth";
 import type {
-  AdminProfile, AuditLog, Device, User, VpnServer
+  AdminProfile, AuditLog, Device, User
 } from "./types";
 import "./style.css";
 
+
+const ROLE_ACCESS: Record<string, string[]> = {
+  "/": ["SUPER_ADMIN", "ANALYST"],
+  "/devices": ["SUPER_ADMIN", "DEVICE_ADMIN", "ANALYST"],
+  "/users": ["SUPER_ADMIN", "SUPPORT_ADMIN", "ANALYST"],
+  "/audit": ["SUPER_ADMIN", "ANALYST"],
+  "/analytics": ["SUPER_ADMIN", "ANALYST"],
+  "/activation-keys": ["SUPER_ADMIN", "DEVICE_ADMIN", "ANALYST"],
+  "/notifications": ["SUPER_ADMIN", "CONTENT_ADMIN", "ANALYST"],
+  "/settings": ["SUPER_ADMIN", "DEVICE_ADMIN", "SUPPORT_ADMIN", "CONTENT_ADMIN", "ANALYST"]
+};
+
+function canAccess(role: string, path: string): boolean {
+  return ROLE_ACCESS[path]?.includes(role) ?? false;
+}
+
+function defaultAdminPath(role: string): string {
+  if (role === "DEVICE_ADMIN") return "/devices";
+  if (role === "SUPPORT_ADMIN") return "/users";
+  if (role === "CONTENT_ADMIN") return "/notifications";
+  return "/";
+}
 const navItems = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
   { to: "/devices", label: "Devices", icon: MonitorSmartphone },
   { to: "/users", label: "Users", icon: Users },
-  { to: "/vpn", label: "VPN Servers", icon: Network },
+
   { to: "/audit", label: "Audit Logs", icon: FileText },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/activation-keys", label: "Activation Keys", icon: KeyRound },
@@ -97,7 +119,7 @@ function Shell({
         </div>
         <div className="side-label">WORKSPACE</div>
         <nav>
-          {navItems.map(item => {
+          {navItems.filter(item => canAccess(admin.role, item.to)).map(item => {
             const Icon = item.icon;
             return <NavLink key={item.to} to={item.to} end={item.to === "/"}
               onClick={() => setMobileOpen(false)} className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
@@ -194,7 +216,6 @@ function Dashboard() {
       <Stat label="Registered users" value={stats.loading ? "â€”" : stats.data?.users?.total ?? 0} icon={Users} tone="purple"/>
       <Stat label="Active devices" value={stats.loading ? "â€”" : stats.data?.devices?.active ?? 0} icon={CheckCircle2} tone="green"/>
       <Stat label="Pending devices" value={stats.loading ? "â€”" : stats.data?.devices?.pending ?? 0} icon={Activity} tone="orange"/>
-      <Stat label="Connected VPN sessions" value={stats.loading ? "â€”" : stats.data?.vpn?.connectedSessions ?? 0} icon={Network}/>
     </div>
 
     <div className="dashboard-grid">
@@ -210,7 +231,6 @@ function Dashboard() {
         <div className="status-row"><span>Blocked or banned devices</span><strong>{stats.data?.devices?.blockedOrBanned ?? "â€”"}</strong></div>
         <div className="status-row"><span>Active users</span><strong>{stats.data?.users?.active ?? "â€”"}</strong></div>
         <div className="status-row"><span>Suspended users</span><strong>{stats.data?.users?.suspended ?? "â€”"}</strong></div>
-        <div className="status-row"><span>VPN servers enabled</span><strong>{stats.data?.vpn?.enabledServers ?? "â€”"} / {stats.data?.vpn?.totalServers ?? "â€”"}</strong></div>
         <div className="status-row"><span>Available activation keys</span><strong>{stats.data?.activationKeys?.available ?? "â€”"}</strong></div>
         <div className="status-row"><span>Redeemed activation keys</span><strong>{stats.data?.activationKeys?.redeemed ?? "â€”"}</strong></div>
         <p className="muted">Last generated: {formatDate(stats.data?.generatedAt)}</p>
@@ -516,274 +536,6 @@ type VpnSession = {
   device?: { id: string; deviceName?: string | null; model?: string | null };
   server?: { id: string; name: string; country: string; city?: string | null };
 };
-function VpnPage() {
-  const [status, setStatus] = useState("ALL");
-  const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
-
-  const serverLoad = useLoad<VpnServer[] | { items: VpnServer[] }>(
-    "/admin/vpn/servers"
-  );
-
-  const sessionPath = `/admin/vpn/sessions?take=100${
-    status === "ALL" ? "" : `&status=${encodeURIComponent(status)}`
-  }`;
-
-  const sessionLoad = useLoad<VpnSession[] | { items: VpnSession[] }>(
-    sessionPath
-  );
-
-  const [form, setForm] = useState({
-    name: "", country: "", city: "", endpoint: "", publicKey: ""
-  });
-
-  const servers = rows(serverLoad.data);
-  const sessions = rows(sessionLoad.data);
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy("create");
-    setMessage("");
-
-    try {
-      await api("/admin/vpn/servers", {
-        method: "POST",
-        body: JSON.stringify(form)
-      });
-
-      setForm({
-        name: "", country: "", city: "", endpoint: "", publicKey: ""
-      });
-
-      setMessage("VPN server created.");
-      await serverLoad.reload();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Create failed");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function toggle(server: VpnServer) {
-    setBusy(server.id);
-    setMessage("");
-
-    try {
-      await api(`/admin/vpn/servers/${server.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ isEnabled: !server.isEnabled })
-      });
-
-      setMessage("VPN server updated.");
-      await serverLoad.reload();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Update failed");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function revokeSession(session: VpnSession) {
-    if (!["CONNECTING", "CONNECTED"].includes(session.status)) return;
-
-    if (!window.confirm("Revoke this VPN session?")) return;
-
-    setBusy(session.id);
-    setMessage("");
-
-    try {
-      const result = await api<{
-        success: boolean;
-        message?: string;
-        status?: string;
-      }>(`/admin/vpn/sessions/${session.id}/revoke`, {
-        method: "POST"
-      });
-
-      if (!result.success) {
-        throw new Error(result.message || "Session revocation failed");
-      }
-
-      setMessage("VPN session revoked.");
-      await sessionLoad.reload();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Revocation failed");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  return <>
-    <PageTitle
-      title="VPN Management"
-      description="Manage WireGuard servers and review VPN sessions."
-      action={
-        <button className="secondary-btn" onClick={() => {
-          void serverLoad.reload();
-          void sessionLoad.reload();
-        }}>
-          <RefreshCw size={16}/> Refresh
-        </button>
-      }
-    />
-
-    {(serverLoad.error || sessionLoad.error) &&
-      <div className="error-box">
-        {serverLoad.error || sessionLoad.error}
-      </div>
-    }
-    {message && <div className="notice-box">{message}</div>}
-
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Add VPN server</h2>
-          <p className="muted">Only server public keys belong in this form.</p>
-        </div>
-        <Network size={20}/>
-      </div>
-
-      <form className="server-form" onSubmit={create}>
-        {(["name", "country", "city", "endpoint", "publicKey"] as const).map(key =>
-          <label key={key}>
-            {key === "publicKey" ? "WireGuard public key" :
-              key[0].toUpperCase() + key.slice(1)}
-            <input
-              required={key !== "city"}
-              value={form[key]}
-              onChange={e => setForm({ ...form, [key]: e.target.value })}
-            />
-          </label>
-        )}
-
-        <button className="primary-btn" disabled={!!busy}>
-          {busy === "create" ? "Saving..." : "Add server"}
-        </button>
-      </form>
-    </section>
-
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>VPN servers</h2>
-          <p className="muted">Configured server endpoints and availability.</p>
-        </div>
-        <span className="tag">{servers.length} SERVERS</span>
-      </div>
-
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Server</th><th>Location</th><th>Endpoint</th>
-              <th>Status</th><th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {servers.map(server => (
-              <tr key={server.id}>
-                <td><strong>{server.name}</strong><small>{server.id}</small></td>
-                <td>{server.city ? `${server.city}, ` : ""}{server.country}</td>
-                <td>{server.endpoint}</td>
-                <td>
-                  <span className={`badge ${server.isEnabled ? "active" : "suspended"}`}>
-                    {server.isEnabled ? "ENABLED" : "DISABLED"}
-                  </span>
-                </td>
-                <td>
-                  <button
-                    disabled={!!busy}
-                    onClick={() => void toggle(server)}
-                  >
-                    {server.isEnabled ? "Disable" : "Enable"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {!serverLoad.loading && !servers.length &&
-              <tr><td colSpan={5} className="empty">No VPN servers configured.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>VPN sessions</h2>
-          <p className="muted">Session status, connected devices and traffic counters.</p>
-        </div>
-        <span className="tag">{sessions.length} RECORDS</span>
-      </div>
-
-      <label>
-        Filter by status
-        <select value={status} onChange={e => setStatus(e.target.value)}>
-          <option value="ALL">All sessions</option>
-          <option value="CONNECTING">Connecting</option>
-          <option value="CONNECTED">Connected</option>
-          <option value="DISCONNECTED">Disconnected</option>
-          <option value="REVOKED">Revoked</option>
-        </select>
-      </label>
-
-      {sessionLoad.error && <div className="error-box">{sessionLoad.error}</div>}
-
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>User</th><th>Device</th><th>Server</th><th>Status</th>
-              <th>Started</th><th>Last heartbeat</th>
-              <th>Received (B)</th><th>Sent (B)</th><th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.map(session => (
-              <tr key={session.id}>
-                <td>
-                  <strong>{session.user?.email || "Unknown user"}</strong>
-                  <small>{session.user?.id || session.id}</small>
-                </td>
-                <td>
-                  {session.device?.deviceName || session.device?.model || "Android device"}
-                </td>
-                <td>
-                  {session.server?.name || "Unknown server"}
-                  <small>{session.server?.country || ""}</small>
-                </td>
-                <td>
-                  <span className={`badge ${session.status.toLowerCase()}`}>
-                    {session.status}
-                  </span>
-                </td>
-                <td>{formatDate(session.startedAt)}</td>
-                <td>{formatDate(session.lastHeartbeat || undefined)}</td>
-                <td>{session.bytesReceived}</td>
-                <td>{session.bytesSent}</td>
-                <td>
-                  {["CONNECTING", "CONNECTED"].includes(session.status) &&
-                    <button
-                      className="danger-link"
-                      disabled={!!busy}
-                      onClick={() => void revokeSession(session)}
-                    >
-                      {busy === session.id ? "Revoking..." : "Revoke"}
-                    </button>
-                  }
-                </td>
-              </tr>
-            ))}
-            {!sessionLoad.loading && !sessions.length &&
-              <tr><td colSpan={9} className="empty">No VPN sessions found.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </>;
-}
 
 function AnalyticsPage() {
   const { data, error, loading, reload } =
@@ -814,13 +566,7 @@ function AnalyticsPage() {
         value={loading ? "—" : data?.devices?.active ?? 0}
         icon={CheckCircle2}
         tone="green"
-      />
-      <Stat
-        label="Connected VPN sessions"
-        value={loading ? "—" : data?.vpn?.connectedSessions ?? 0}
-        icon={Network}
-      />
-      <Stat
+      /> <Stat
         label="Available activation keys"
         value={loading ? "—" : data?.activationKeys?.available ?? 0}
         icon={KeyRound}
@@ -848,19 +594,7 @@ function AnalyticsPage() {
         <div className="status-row"><span>Active devices</span><strong>{data?.devices?.active ?? "—"}</strong></div>
         <div className="status-row"><span>Pending devices</span><strong>{data?.devices?.pending ?? "—"}</strong></div>
         <div className="status-row"><span>Blocked or banned</span><strong>{data?.devices?.blockedOrBanned ?? "—"}</strong></div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>VPN metrics</h2>
-          <Network size={20}/>
-        </div>
-        <div className="status-row"><span>Connected sessions</span><strong>{data?.vpn?.connectedSessions ?? "—"}</strong></div>
-        <div className="status-row"><span>Total servers</span><strong>{data?.vpn?.totalServers ?? "—"}</strong></div>
-        <div className="status-row"><span>Enabled servers</span><strong>{data?.vpn?.enabledServers ?? "—"}</strong></div>
-      </section>
-
-      <section className="panel">
+      </section> <section className="panel">
         <div className="panel-heading">
           <h2>Activation key metrics</h2>
           <KeyRound size={20}/>
@@ -1372,15 +1106,14 @@ function AuthenticatedApp({ admin, onLogout }: {
 }) {
   return <Shell admin={admin} onLogout={onLogout}>
     <Routes>
-      <Route path="/" element={<Dashboard/>}/>
-      <Route path="/devices" element={<DevicesPage/>}/>
-      <Route path="/users" element={<UsersPage/>}/>
-      <Route path="/audit" element={<AuditPage/>}/>
-      <Route path="/vpn" element={<VpnPage/>}/>
-      <Route path="/analytics" element={<AnalyticsPage/>}/>
-      <Route path="/activation-keys" element={<ActivationKeysPage/>}/>
-      <Route path="/notifications" element={<NotificationsPage/>}/>
-      <Route path="/settings" element={<SettingsPage admin={admin}/>}/>
+      <Route path="/" element={canAccess(admin.role, "/") ? <Dashboard/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/devices" element={canAccess(admin.role, "/devices") ? <DevicesPage/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/users" element={canAccess(admin.role, "/users") ? <UsersPage/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/audit" element={canAccess(admin.role, "/audit") ? <AuditPage/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/analytics" element={canAccess(admin.role, "/analytics") ? <AnalyticsPage/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/activation-keys" element={canAccess(admin.role, "/activation-keys") ? <ActivationKeysPage/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/notifications" element={canAccess(admin.role, "/notifications") ? <NotificationsPage/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
+      <Route path="/settings" element={canAccess(admin.role, "/settings") ? <SettingsPage admin={admin}/> : <Navigate to={defaultAdminPath(admin.role)} replace/>}/>
       <Route path="*" element={<Navigate to="/" replace/>}/>
     </Routes>
   </Shell>;

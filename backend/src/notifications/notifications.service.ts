@@ -1,16 +1,23 @@
-import {
+﻿import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { UserStatus } from '@prisma/client';
 
 import { PrismaService } from '../database/prisma.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
+import { FirebasePushService } from './firebase-push.service';
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(NotificationsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly firebasePushService: FirebasePushService,
+  ) {}
 
   async list(take?: string, skip?: string) {
     const limit = Math.min(Math.max(Number(take) || 25, 1), 100);
@@ -101,6 +108,13 @@ export class NotificationsService {
       return created;
     });
 
+    // Push delivery is deliberately outside the database transaction.
+    void this.firebasePushService
+      .sendToUser(userId, title, message, notification.id)
+      .catch((error) =>
+        this.logger.warn(`Push delivery failed for user ${userId}: ${String(error)}`),
+      );
+
     return {
       success: true,
       count: 1,
@@ -116,7 +130,7 @@ export class NotificationsService {
       throw new BadRequestException('Title and message are required');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const activeUsers = await tx.user.findMany({
         where: { status: UserStatus.ACTIVE },
         select: { id: true },
@@ -130,7 +144,7 @@ export class NotificationsService {
         };
       }
 
-      const result = await tx.notification.createMany({
+      const created = await tx.notification.createMany({
         data: activeUsers.map((user) => ({
           userId: user.id,
           title,
@@ -145,7 +159,7 @@ export class NotificationsService {
           entityType: 'NOTIFICATION',
           metadata: {
             title,
-            recipientCount: result.count,
+            recipientCount: created.count,
             deliveryType: 'BROADCAST',
           },
         },
@@ -153,9 +167,20 @@ export class NotificationsService {
 
       return {
         success: true,
-        count: result.count,
+        count: created.count,
         message: 'Notification broadcast created',
       };
     });
+
+    // Send only after notification history has been committed.
+    if (result.count > 0) {
+      void this.firebasePushService
+        .sendToAll(title, message)
+        .catch((error) =>
+          this.logger.warn(`Broadcast push delivery failed: ${String(error)}`),
+        );
+    }
+
+    return result;
   }
 }

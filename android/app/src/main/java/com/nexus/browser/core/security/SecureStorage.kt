@@ -1,4 +1,4 @@
-﻿package com.nexus.browser.core.security
+package com.nexus.browser.core.security
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -128,9 +128,13 @@ class SecureStorage(context: Context) {
 
     fun deviceCredential(): String? = get("device_credential")
 
-    fun clearSession() {
-        clearTokens()
+    fun clearDeviceCredentials() {
         remove("device_id")
         remove("device_credential")
+    }
+
+    fun clearSession() {
+        // Logout clears authentication tokens but preserves device registration.
+        clearTokens()
     }
 }
