@@ -17,3 +17,9 @@ android/local.properties
 android/.gradle/
 android/**/build/
 package.json.empty-backup
+
+# NEXUS local backups and generated APKs
+.nexus-*-backup-*/
+*.backup-*
+*.bak
+NEXUS-debug.apk
